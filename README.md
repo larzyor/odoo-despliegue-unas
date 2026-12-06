@@ -22,7 +22,7 @@ El trabajo tiene dos versiones con la misma historia de commits:
 |---|---|
 | Salazar Ramos, Jhordy Antonio | Parcial 3 (Docker y WSL); v1 del Parcial 4: instalación del addon, corrección de tildes para Nubefact, guía en PDF y validación de F001-00000008 en SUNAT Beta y Nubefact |
 | Yanac Osorio, Melor Smith | v2 del Parcial 4: plugin `l10n_pe_edi_unas`, despliegue reproducible, validación en Nubefact y SUNAT Beta (lotes 1 a 3), pruebas automáticas, integración continua, documentación e informe técnico |
-| Alvarado Ichpas, Benny Joshua | *(por completar por el integrante, con su propio commit)* |
+| Alvarado Ichpas, Benny Joshua | Verificación local del despliegue en Windows con Docker y de las **23 pruebas del plugin**; evidencia en [`docs/validacion-local.md`](docs/validacion-local.md) |
 | Herrera Isidro, Franco Andre | *(por completar por el integrante, con su propio commit)* |
 
 ## Qué contiene

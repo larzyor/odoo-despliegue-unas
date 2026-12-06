@@ -99,6 +99,73 @@ sequenceDiagram
     S-->>E: CDR (código 0 = aceptado)
 ```
 
+## Ciclo de vida del estado SUNAT
+
+Cada factura tiene un campo `l10n_pe_edi_state` que dice en qué punto está frente a SUNAT. El
+addon define los estados; el plugin agrega uno más, `cancelled`, con `selection_add`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> to_send: Generar XML
+    to_send --> accepted: SUNAT responde CDR 0
+    to_send --> rejected: SUNAT responde con rechazo
+    to_send --> error: falla de red o de SOAP
+    error --> to_send: Generar y enviar de nuevo
+    rejected --> to_send: Corregir datos y reenviar
+    accepted --> cancelled: Baja o resumen aceptado (plugin)
+```
+
+Se omite el estado intermedio «Enviado» que también define el addon. Un comprobante `accepted`
+ya no se puede reenviar; para anularlo se usa el flujo de la sección siguiente.
+
+## Anulación: Comunicación de Baja y Resumen Diario
+
+El addon no anula ante SUNAT (su función `send_summary` existe, pero nadie la usa). El plugin
+agrega el modelo `l10n_pe_edi_unas.resumen` y el botón «Anular ante SUNAT». Una factura se anula
+con una Comunicación de Baja (RA) y una boleta con un Resumen Diario (RC), porque SUNAT las
+recibe por vías distintas. A diferencia de `sendBill`, estos envíos son asíncronos: SUNAT
+devuelve un **ticket** y el resultado se pide después.
+
+```mermaid
+sequenceDiagram
+    actor U as Usuario
+    participant P as plugin (resumen)
+    participant S as SUNAT
+    participant M as comprobante
+    U->>P: Anular ante SUNAT
+    P->>P: RA si la serie empieza con F, RC si empieza con B
+    P->>P: Rechaza si pasaron más de 7 días
+    P->>P: Identificador RA-AAAAMMDD-n (secuencia de Odoo)
+    P->>P: Genera el XML y lo firma
+    P->>S: sendSummary (ZIP con el XML)
+    S-->>P: ticket
+    U->>P: Consultar
+    P->>S: getStatus (ticket)
+    S-->>P: código 98 (en proceso) o CDR
+    P->>M: si el CDR es 0, estado cancelled
+```
+
+## Puntos de extensión con código real
+
+Cada fila es una línea del plugin `l10n_pe_edi_unas` que muestra un mecanismo de extensión de Odoo.
+
+| Mecanismo | Código del plugin | Para qué sirve |
+|---|---|---|
+| Método con `super()` | `resultado = super()._l10n_pe_edi_generate_and_sign()` y luego `self._l10n_pe_edi_unas_corregir_xml()` | Deja que el addon haga su trabajo y corrige su resultado, sin copiar su código |
+| Ampliar un campo | `l10n_pe_edi_state = fields.Selection(selection_add=[('cancelled', 'Anulado (baja aceptada por SUNAT)')])` | Agrega un valor a una lista ajena |
+| Herencia de vista | `<xpath expr="//button[@name='action_l10n_pe_edi_send']" position="after">` | Pone el botón «Anular ante SUNAT» junto al de enviar |
+| Cambiar atributos de un campo ajeno | `l10n_pe_edi_sol_password = fields.Char(groups=GRUPO_ADMIN_SUNAT)` | Restringe la clave SOL al administrador de facturación electrónica |
+| Ejecutar con otros permisos | `return super(AccountMove, self.sudo())._l10n_pe_edi_send()` | Quien emite usa la clave SOL sin poder leerla |
+
+## Decisiones y costos
+
+| Decisión | Qué se gana | Qué cuesta |
+|---|---|---|
+| Plugin que hereda, en vez de editar el addon | El addon queda idéntico al commit del autor y lo nuestro está en una sola carpeta | Depende de nombres de métodos internos del addon; la prueba de contrato avisa si cambian |
+| Firmar el XML dos veces | Es la forma de corregir el XML sin copiar el código del autor, porque el addon genera y firma en el mismo método | Un poco de trabajo repetido (milisegundos por documento) |
+| Addon como submódulo fijado a un commit | Todo el equipo usa el mismo código | Para actualizarlo hay que correr antes las pruebas del plugin |
+| `sudo()` en el envío | Quien emite no necesita leer la clave SOL ni el certificado | El plugin debe comprobar el permiso antes, y lo hace con `_exigir_usuario_sunat` |
+
 ## Licencia y autorización
 
 - `pe_edi_sunat` y `l10n_pe_accounting_pro` son de su autor (luissalvador1987). El manifiesto
